@@ -438,37 +438,46 @@ def bale_api(method, payload):
 
 
 def send_bale_message(title, summary, source, link):
+    safe_title = html.escape(title)
+    safe_summary = html.escape(summary)
+    safe_source = html.escape(source)
+    safe_link = html.escape(link, quote=True)
+
     message = (
-        f"🔴 {title}\n\n"
-        f"🟨 {summary}\n\n"
-        f"📌 منبع: {source}\n"
-        f"🔗 مشاهده خبر: {link}\n\n"
-        f"نبض روز | https://ble.ir/Nabzerooznews"
+        f"🔴 {safe_title}\n\n"
+        f"🟨 {safe_summary}\n\n"
+        f"📌 منبع: {safe_source}\n"
+        f'<a href="{safe_link}">🔗 مشاهده متن کامل خبر</a>\n\n'
+        f'نبض روز | <a href="https://ble.ir/Nabzerooznews">کانال بله</a>'
     )
 
     return bale_api("sendMessage", {
         "chat_id": BALE_CHANNEL,
         "text": message,
+        "parse_mode": "HTML",
         "disable_web_page_preview": True
     })
 
 
 def send_bale_photo(title, summary, source, link, image_url):
-    caption = (
-        f"🔴 {title}\n\n"
-        f"🟨 {summary}\n\n"
-        f"📌 منبع: {source}\n"
-        f"🔗 مشاهده خبر: {link}\n\n"
-        f"نبض روز | https://ble.ir/Nabzerooznews"
-    )
+    safe_title = html.escape(title)
+    safe_summary = html.escape(summary)
+    safe_source = html.escape(source)
+    safe_link = html.escape(link, quote=True)
 
-    if len(caption) > 1000:
-        caption = caption[:990] + "…"
+    caption = (
+        f"🔴 {safe_title}\n\n"
+        f"🟨 {safe_summary}\n\n"
+        f"📌 منبع: {safe_source}\n"
+        f'<a href="{safe_link}">🔗 مشاهده متن کامل خبر</a>\n\n'
+        f'نبض روز | <a href="https://ble.ir/Nabzerooznews">کانال بله</a>'
+    )
 
     return bale_api("sendPhoto", {
         "chat_id": BALE_CHANNEL,
         "photo": image_url,
-        "caption": caption
+        "caption": caption,
+        "parse_mode": "HTML"
     })
 
 
