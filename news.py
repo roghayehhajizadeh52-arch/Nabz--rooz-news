@@ -295,8 +295,8 @@ def telegram_api(method, payload):
 def telegram_keyboard(link):
     return {
         "inline_keyboard": [
-            [{"text": "🔗 مشاهده متن کامل خبر", "url": link}],
-            [{"text": "📢 عضویت در کانال نبض روز",
+            [{"text": "🟢 مشاهده متن کامل خبر", "url": link}],
+            [{"text": "🟢 عضویت در کانال نبض روز",
               "url": "https://t.me/Nabzerooznews"}]
         ]
     }
@@ -366,12 +366,11 @@ def bale_api(method, payload):
 def bale_keyboard(link):
     return {
         "inline_keyboard": [
-            [{"text": "🔗 مشاهده متن کامل خبر", "url": link}],
-            [{"text": "📢 عضویت در کانال نبض روز",
+            [{"text": "🟢 مشاهده متن کامل خبر", "url": link}],
+            [{"text": "🟢 عضویت در کانال نبض روز",
               "url": "https://ble.ir/Nabzerooznews"}]
         ]
     }
-
 
 def send_bale_message(title, summary, source, link):
     if not BALE_BOT_TOKEN:
