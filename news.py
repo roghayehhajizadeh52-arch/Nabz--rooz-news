@@ -282,7 +282,7 @@ def send_photo(title, summary, source, link, image_url):
         f"{html.escape(summary)}\n\n"
         f"📌 منبع: {html.escape(source)}\n"
         f"🔗 <a href=\"{html.escape(link, quote=True)}\">مشاهده خبر</a>\n\n"
-        f"<b>نبض روز</b>"
+        f"<b><a href=\"https://t.me/Nabzerooznews\">نبض روز</a></b>"
     )
 
     # محدودیت کپشن تلگرام
