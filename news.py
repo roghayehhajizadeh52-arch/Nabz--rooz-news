@@ -12,6 +12,7 @@ from urllib.parse import urljoin
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+
 CHANNEL = "@Nabzerooznews"
 MODEL = "gemini-3.8-flash"
 
@@ -22,6 +23,7 @@ FEEDS = {
 }
 
 SEEN_FILE = "seen.json"
+HISTORY_FILE = "editorial_history.json"
 
 
 class PageParser(HTMLParser):
@@ -136,7 +138,9 @@ def read_feed(url):
                     child.attrib.get("url")
                     or child.attrib.get("href")
                 )
-                if candidate and candidate.startswith(("http://", "https://")):
+                if candidate and candidate.startswith(
+                    ("http://", "https://")
+                ):
                     image_url = candidate
 
             elif child.text:
@@ -152,16 +156,18 @@ def read_feed(url):
             or ""
         )
 
-        # جست‌وجوی عکس در تگ‌های تصویری RSS
         if not image_url:
             for child in item.iter():
-                if child.tag.split("}")[-1] in ("content", "thumbnail"):
+                if child.tag.split("}")[-1] in (
+                    "content", "thumbnail"
+                ):
                     candidate = child.attrib.get("url")
-                    if candidate and candidate.startswith(("http://", "https://")):
+                    if candidate and candidate.startswith(
+                        ("http://", "https://")
+                    ):
                         image_url = candidate
                         break
 
-        # جست‌وجوی عکس در متن HTML خبر
         if not image_url:
             match = re.search(
                 r'<img[^>]+src=["\']([^"\']+)["\']',
@@ -185,26 +191,88 @@ def read_feed(url):
     return articles
 
 
-def get_summary(title, description, link, article_text):
+def load_history():
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as file:
+            data = json.load(file)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def editorial_review(title, description, source, article_text, history):
+
+    fallback = {
+        "publish": True,
+        "duplicate": False,
+        "summary": description[:700] or "خلاصه خبر در دسترس نیست.",
+        "reason": "بررسی هوشمند در دسترس نبود."
+    }
+
     if not GEMINI_API_KEY:
-        return description[:700] or "خلاصه خبر در دسترس نیست."
-
-    source_text = article_text if len(article_text) > 300 else description
-
-    if not source_text:
-        source_text = title
+        return fallback
 
     prompt = f"""
-تو دبیر تحریریه یک رسانه خبری فارسی هستی.
-خبر زیر را در ۲ تا ۳ جمله خلاصه کن.
-خلاصه باید دقیق، بی‌طرفانه و بدون افزودن اطلاعات تازه باشد.
-فقط متن خلاصه را بنویس.
+تو دبیر ارشد تحریریه رسانه خبری «نبض روز» هستی.
+
+خبرها باید با معیار اهمیت عمومی انتخاب شوند.
+
+قواعد تصمیم‌گیری:
+
+۱. اخبار مهم ملی، سیاسی، اقتصادی، اجتماعی،
+فناوری، سلامت و محیط زیست را حفظ کن.
+
+۲. خبرهای شهرستانی فقط در صورت اهمیت واقعی
+و اثرگذاری عمومی منتشر شوند.
+
+۳. نمونه خبرهای محلی مهم:
+بحران و حوادث مهم، تصمیمات اثرگذار مدیریتی،
+سرمایه‌گذاری، اشتغال، سلامت، آموزش،
+زیرساخت و محیط زیست.
+
+۴. خبرهای کم‌اهمیت محلی را رد کن؛
+مانند بازدیدهای تشریفاتی، جلسات معمولی،
+تقدیرها، افتتاحیه‌های کم‌اهمیت و اطلاعیه‌های روزمره.
+
+۵. خبرهای مهم شهرستانی را صرفاً به دلیل محلی بودن رد نکن.
+
+۶. خبرهای تکراری را تشخیص بده.
+اگر موضوع و رویداد اصلی با خبر قبلی یکسان است،
+حتی با عنوان یا منبع متفاوت، تکراری محسوب می‌شود.
+
+۷. خبرهای مربوط به یک رویداد را با خبرهای مستقل
+اشتباه نگیر. فقط در صورت یکسان بودن رویداد اصلی
+آن را تکراری اعلام کن.
+
+۸. اگر خبر مهم و غیرتکراری است،
+آن را در ۲ تا ۳ جمله خلاصه کن.
+
+۹. اطلاعاتی که در متن خبر وجود ندارد اضافه نکن.
+
+۱۰. اگر درباره اهمیت یا تکراری بودن خبر مطمئن نیستی،
+آن را بدون حذف بی‌دلیل حفظ کن.
+
+سوابق خبرهای منتشرشده:
+{json.dumps(history[-100:], ensure_ascii=False)}
+
+منبع خبر: {source}
 
 عنوان:
 {title}
 
+توضیحات:
+{description}
+
 متن خبر:
-{source_text[:9000]}
+{article_text[:6000]}
+
+فقط JSON معتبر برگردان:
+{{
+  "publish": true,
+  "duplicate": false,
+  "summary": "خلاصه خبر",
+  "reason": "دلیل تصمیم"
+}}
 """
 
     api_url = (
@@ -217,8 +285,9 @@ def get_summary(title, description, link, article_text):
             "parts": [{"text": prompt}]
         }],
         "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 250
+            "temperature": 0.1,
+            "maxOutputTokens": 350,
+            "responseMimeType": "application/json"
         }
     }
 
@@ -236,11 +305,19 @@ def get_summary(title, description, link, article_text):
         with urllib.request.urlopen(request, timeout=45) as response:
             result = json.loads(response.read().decode("utf-8"))
 
-        return result["candidates"][0]["content"]["parts"][0]["text"].strip()
+        answer = result["candidates"][0]["content"]["parts"][0]["text"]
+        decision = json.loads(answer)
+
+        return {
+            "publish": bool(decision.get("publish", True)),
+            "duplicate": bool(decision.get("duplicate", False)),
+            "summary": decision.get("summary", "") or fallback["summary"],
+            "reason": decision.get("reason", "")
+        }
 
     except Exception as error:
-        print("Gemini error:", error)
-        return description[:700] or "خلاصه خبر در دسترس نیست."
+        print("Editorial review error:", error)
+        return fallback
 
 
 def send_message(title, summary, source, link):
@@ -285,7 +362,6 @@ def send_photo(title, summary, source, link, image_url):
         f"<b><a href=\"https://t.me/Nabzerooznews\">نبض روز</a></b>"
     )
 
-    # محدودیت کپشن تلگرام
     if len(caption) > 1000:
         caption = caption[:990] + "…"
 
@@ -313,6 +389,16 @@ def send_photo(title, summary, source, link, image_url):
     return True
 
 
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(
+            data,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
+
+
 def main():
     try:
         with open(SEEN_FILE, "r", encoding="utf-8") as file:
@@ -320,6 +406,7 @@ def main():
     except Exception:
         seen = set()
 
+    history = load_history()
     new_seen = set(seen)
 
     for source, feed_url in FEEDS.items():
@@ -335,17 +422,33 @@ def main():
                 if uid in seen:
                     continue
 
-                print("Processing:", article["title"])
+                print("Reviewing:", article["title"])
 
                 article_text, page_image = fetch_page(article["link"])
 
-                summary = get_summary(
+                decision = editorial_review(
                     article["title"],
                     article["description"],
-                    article["link"],
-                    article_text
+                    source,
+                    article_text,
+                    history
                 )
 
+                if decision["duplicate"]:
+                    print("Skipped duplicate:", article["title"])
+                    new_seen.add(uid)
+                    continue
+
+                if not decision["publish"]:
+                    print(
+                        "Skipped low importance:",
+                        article["title"],
+                        decision.get("reason", "")
+                    )
+                    new_seen.add(uid)
+                    continue
+
+                summary = decision["summary"]
                 image_url = article["image"] or page_image
 
                 try:
@@ -378,18 +481,24 @@ def main():
                     )
 
                 new_seen.add(uid)
+
+                history.append({
+                    "title": article["title"],
+                    "summary": summary,
+                    "source": source
+                })
+
+                history = history[-100:]
+
                 time.sleep(2)
 
         except Exception as error:
             print("Feed error:", source, error)
 
-    with open(SEEN_FILE, "w", encoding="utf-8") as file:
-        json.dump(
-            list(new_seen),
-            file,
-            ensure_ascii=False,
-            indent=2
-        )
+    save_json(SEEN_FILE, list(new_seen))
+    save_json(HISTORY_FILE, history)
+
+    print("News engine finished.")
 
 
 if __name__ == "__main__":
