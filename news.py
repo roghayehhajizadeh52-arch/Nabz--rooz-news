@@ -2,14 +2,16 @@
 import os
 import json
 import re
+import time
+import html
 import urllib.request
+import urllib.parse
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 CHANNEL = "@Nabzerooznews"
-
 MODEL = "gemini-3.8-flash"
 
 FEEDS = {
@@ -18,193 +20,246 @@ FEEDS = {
     "دیجیاتو": "https://digiato.com/feed/"
 }
 
-STATE_FILE = "seen.json"
+SEEN_FILE = "seen.json"
 
 
-class TextExtractor(HTMLParser):
+class ArticleParser(HTMLParser):
     def __init__(self):
         super().__init__()
         self.parts = []
+        self.in_paragraph = False
         self.skip = 0
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style", "nav", "footer", "header", "svg"):
+        if tag in ("script", "style", "nav", "footer", "header"):
             self.skip += 1
+        if tag == "p" and self.skip == 0:
+            self.in_paragraph = True
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style", "nav", "footer", "header", "svg"):
+        if tag in ("script", "style", "nav", "footer", "header"):
             self.skip = max(0, self.skip - 1)
+        if tag == "p":
+            self.in_paragraph = False
 
     def handle_data(self, data):
-        if not self.skip:
-            value = data.strip()
-            if value:
-                self.parts.append(value)
+        text = data.strip()
+        if text and self.in_paragraph and self.skip == 0:
+            self.parts.append(text)
 
 
 def get_page_text(url):
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0"}
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0"}
+        )
+        with urllib.request.urlopen(req, timeout=15) as response:
+            page = response.read().decode("utf-8", errors="ignore")
+
+        parser = ArticleParser()
+        parser.feed(page)
+        return " ".join(parser.parts)[:10000]
+    except Exception as e:
+        print("Article fetch error:", e)
+        return ""
+
+
+def get_summary(title, description, link):
+    if not GEMINI_API_KEY:
+        return description[:700] or "خلاصه خبر در دسترس نیست."
+
+    article = get_page_text(link)
+    source_text = article if len(article) > 300 else description
+
+    if not source_text:
+        source_text = title
+
+    prompt = f"""
+تو دبیر تحریریه یک رسانه خبری فارسی هستی.
+خبر زیر را دقیق، بی‌طرفانه و بدون افزودن اطلاعات تازه
+در ۲ تا ۳ جمله خلاصه کن.
+از اغراق و قضاوت شخصی خودداری کن.
+فقط متن خلاصه را بنویس.
+
+عنوان:
+{title}
+
+متن خبر:
+{source_text[:9000]}
+"""
+
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        + MODEL + ":generateContent"
     )
-    with urllib.request.urlopen(req, timeout=25) as response:
-        html = response.read().decode("utf-8", errors="ignore")
 
-    parser = TextExtractor()
-    parser.feed(html)
-    return " ".join(parser.parts)[:10000]
-
-
-def summarize(text):
-    prompt = (
-        "شما دبیر سرویس خبری فارسی هستید. "
-        "متن زیر را در ۲ تا ۳ جمله فارسی روان، دقیق و بی‌طرفانه خلاصه کن. "
-        "فقط اطلاعات موجود در متن را بیان کن. "
-        "نظر شخصی، تیتر تبلیغاتی یا اطلاعات ساختگی اضافه نکن. "
-        "فقط متن خلاصه را برگردان.\n\n"
-        + text[:10000]
-    )
-
-    data = json.dumps({
+    payload = {
         "contents": [{
             "parts": [{"text": prompt}]
-        }]
-    }).encode("utf-8")
+        }],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 250
+        }
+    }
 
-    req = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
-        data=data,
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
             "x-goog-api-key": GEMINI_API_KEY
-        }
+        },
+        method="POST"
     )
 
-    with urllib.request.urlopen(req, timeout=60) as response:
-        result = json.loads(response.read())
-
-    return result["candidates"][0]["content"]["parts"][0]["text"].strip()
-
-
-def load_seen():
     try:
-        with open(STATE_FILE, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+        with urllib.request.urlopen(request, timeout=45) as response:
+            result = json.loads(response.read().decode("utf-8"))
+
+        return result["candidates"][0]["content"]["parts"][0]["text"].strip()
+
+    except Exception as e:
+        print("Gemini error:", e)
+        return description[:700] or "خلاصه خبر در دسترس نیست."
 
 
-def get_news(url):
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0"}
+def send_telegram(title, summary, source, link):
+    message = (
+        f"📰 <b>{html.escape(title)}</b>\n\n"
+        f"{html.escape(summary)}\n\n"
+        f"📌 منبع: {html.escape(source)}\n"
+        f"🔗 <a href=\"{html.escape(link, quote=True)}\">مشاهده خبر</a>\n\n"
+        f"<b>نبض روز</b>"
     )
-    with urllib.request.urlopen(req, timeout=30) as response:
-        root = ET.fromstring(response.read())
 
-    items = root.findall(".//item")
-    if not items:
-        items = root.findall(".//{*}entry")
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
-    results = []
+    payload = {
+        "chat_id": CHANNEL,
+        "text": message,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True
+    }
 
-    for item in items[:15]:
-        title = item.findtext("title") or ""
-        link = item.findtext("link") or ""
+    request = urllib.request.Request(
+        url,
+        data=urllib.parse.urlencode(payload).encode("utf-8"),
+        method="POST"
+    )
 
-        if not link:
-            element = item.find("link")
-            if element is not None:
-                link = element.attrib.get("href", "")
+    with urllib.request.urlopen(request, timeout=30) as response:
+        result = json.loads(response.read().decode("utf-8"))
 
-        description = (
-            item.findtext("description")
-            or item.findtext("{*}summary")
+    if not result.get("ok"):
+        raise Exception(result)
+
+    return True
+
+
+def clean_text(value):
+    value = re.sub(r"<[^>]+>", " ", value or "")
+    value = html.unescape(value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def read_feed(url):
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0"}
+    )
+
+    with urllib.request.urlopen(request, timeout=25) as response:
+        data = response.read()
+
+    root = ET.fromstring(data)
+    items = []
+
+    for item in root.iter():
+        if item.tag.split("}")[-1] not in ("item", "entry"):
+            continue
+
+        values = {}
+
+        for child in item:
+            key = child.tag.split("}")[-1]
+            if key == "link" and child.attrib.get("href"):
+                values[key] = child.attrib["href"]
+            elif child.text:
+                values[key] = child.text
+
+        title = clean_text(values.get("title", ""))
+        link = values.get("link", "").strip()
+        description = clean_text(
+            values.get("description")
+            or values.get("summary")
+            or values.get("content")
             or ""
         )
 
-        guid = item.findtext("guid") or item.findtext("id") or link
+        uid = (
+            values.get("guid")
+            or values.get("id")
+            or link
+        )
 
         if title and link:
-            results.append({
-                "id": guid or link,
-                "title": title.strip(),
-                "link": link.strip(),
-                "description": re.sub(r"<[^>]+>", " ", description)
+            items.append({
+                "id": uid,
+                "title": title,
+                "link": link,
+                "description": description
             })
 
-    return results
-
-
-def send_news(item, source, summary):
-    message = (
-        f"{item['title']}\n\n"
-        f"{summary}\n\n"
-        f"منبع: {source}\n"
-        f"مشاهده متن کامل خبر:\n{item['link']}"
-    )
-
-    data = json.dumps({
-        "chat_id": CHANNEL,
-        "text": message
-    }).encode("utf-8")
-
-    req = urllib.request.Request(
-        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-        data=data,
-        headers={"Content-Type": "application/json"}
-    )
-
-    with urllib.request.urlopen(req, timeout=30) as response:
-        result = json.loads(response.read())
-
-    if not result.get("ok"):
-        raise Exception(str(result))
+    return items
 
 
 def main():
-    seen = load_seen()
+    try:
+        with open(SEEN_FILE, "r", encoding="utf-8") as file:
+            seen = set(json.load(file))
+    except Exception:
+        seen = set()
 
-    for source, feed in FEEDS.items():
+    new_seen = set(seen)
+
+    for source, feed_url in FEEDS.items():
+        print("Checking:", source)
+
         try:
-            articles = get_news(feed)
-            old_ids = seen.get(feed, [])
+            articles = read_feed(feed_url)
+            articles = list(reversed(articles))
 
-            if not old_ids:
-                selected = articles[:1]
-            else:
-                selected = [
-                    a for a in reversed(articles)
-                    if a["id"] not in old_ids
-                ]
+            for article in articles:
+                uid = source + ":" + article["id"]
 
-            for article in selected:
-                try:
-                    article_text = get_page_text(article["link"])
+                if uid in seen:
+                    continue
 
-                    if len(article_text) < 300:
-                        article_text = article["description"]
+                summary = get_summary(
+                    article["title"],
+                    article["description"],
+                    article["link"]
+                )
 
-                    if len(article_text) < 100:
-                        print("Insufficient article text:", article["link"])
-                        continue
+                send_telegram(
+                    article["title"],
+                    summary,
+                    source,
+                    article["link"]
+                )
 
-                    summary = summarize(article_text)
-                    send_news(article, source, summary)
+                new_seen.add(uid)
+                print("Published:", article["title"])
+                time.sleep(2)
 
-                    old_ids.append(article["id"])
-                    print("Published:", article["title"])
+        except Exception as e:
+            print("Feed error:", source, e)
 
-                except Exception as error:
-                    print("Article error:", article["link"], error)
-
-            seen[feed] = list(dict.fromkeys(old_ids))[-100:]
-
-        except Exception as error:
-            print("Feed error:", feed, error)
-
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(seen, f, ensure_ascii=False, indent=2)
+    with open(SEEN_FILE, "w", encoding="utf-8") as file:
+        json.dump(list(new_seen), file, ensure_ascii=False, indent=2)
 
 
 if __name__ == "__main__":
     main()
-
