@@ -14,6 +14,10 @@ BOT_TOKEN = os.environ["BOT_TOKEN"]
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
 CHANNEL = "@Nabzerooznews"
+
+BALE_BOT_TOKEN = os.environ.get("BALE_BOT_TOKEN", "")
+BALE_CHANNEL = os.environ.get("BALE_CHAT_ID", "@Nabzerooznews")
+
 MODEL = "gemini-3.8-flash"
 
 FEEDS = {
@@ -83,8 +87,8 @@ def fetch_page(url):
         parser.feed(page)
 
         text = " ".join(parser.paragraphs)[:10000]
-
         image_url = None
+
         for candidate in parser.images:
             candidate = urljoin(url, candidate)
             if candidate.startswith(("http://", "https://")):
@@ -218,7 +222,6 @@ def editorial_review(title, description, source, article_text, history):
 خبرها باید با معیار اهمیت عمومی انتخاب شوند.
 
 قواعد تصمیم‌گیری:
-
 ۱. اخبار مهم ملی، سیاسی، اقتصادی،
 اجتماعی، فناوری، سلامت و محیط زیست را حفظ کن.
 
@@ -320,6 +323,8 @@ def editorial_review(title, description, source, article_text, history):
         return fallback
 
 
+# ---------------- TELEGRAM ----------------
+
 def send_message(title, summary, source, link):
     message = (
         f"🔴 <b>{html.escape(title)}</b>\n\n"
@@ -389,6 +394,68 @@ def send_photo(title, summary, source, link, image_url):
     return True
 
 
+# ---------------- BALE ----------------
+
+def bale_api(method, payload):
+    if not BALE_BOT_TOKEN:
+        print("Bale token missing; skipping Bale.")
+        return False
+
+    api_url = (
+        f"https://tapi.bale.ai/bot{BALE_BOT_TOKEN}/{method}"
+    )
+
+    request = urllib.request.Request(
+        api_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=45) as response:
+        result = json.loads(response.read().decode("utf-8"))
+
+    if not result.get("ok"):
+        raise Exception(result)
+
+    return True
+
+
+def send_bale_message(title, summary, source, link):
+    message = (
+        f"🔴 {title}\n\n"
+        f"🟨 {summary}\n\n"
+        f"📌 منبع: {source}\n"
+        f"🔗 مشاهده خبر: {link}\n\n"
+        f"نبض روز | https://ble.ir/Nabzerooznews"
+    )
+
+    return bale_api("sendMessage", {
+        "chat_id": BALE_CHANNEL,
+        "text": message,
+        "disable_web_page_preview": True
+    })
+
+
+def send_bale_photo(title, summary, source, link, image_url):
+    caption = (
+        f"🔴 {title}\n\n"
+        f"🟨 {summary}\n\n"
+        f"📌 منبع: {source}\n"
+        f"🔗 مشاهده خبر: {link}\n\n"
+        f"نبض روز | https://ble.ir/Nabzerooznews"
+    )
+
+    if len(caption) > 1000:
+        caption = caption[:990] + "…"
+
+    return bale_api("sendPhoto", {
+        "chat_id": BALE_CHANNEL,
+        "photo": image_url,
+        "caption": caption
+    })
+
+
 def save_json(path, data):
     with open(path, "w", encoding="utf-8") as file:
         json.dump(
@@ -451,16 +518,29 @@ def main():
                 summary = decision["summary"]
                 image_url = article["image"] or page_image
 
+                # ارسال به تلگرام
                 try:
                     if image_url:
-                        send_photo(
-                            article["title"],
-                            summary,
-                            source,
-                            article["link"],
-                            image_url
-                        )
-                        print("Published with image:", article["title"])
+                        try:
+                            send_photo(
+                                article["title"],
+                                summary,
+                                source,
+                                article["link"],
+                                image_url
+                            )
+                            print("Telegram photo published:", article["title"])
+
+                        except Exception as photo_error:
+                            print("Telegram photo failed:", photo_error)
+                            send_message(
+                                article["title"],
+                                summary,
+                                source,
+                                article["link"]
+                            )
+                            print("Telegram text published:", article["title"])
+
                     else:
                         send_message(
                             article["title"],
@@ -468,17 +548,50 @@ def main():
                             source,
                             article["link"]
                         )
-                        print("Published without image:", article["title"])
+                        print("Telegram text published:", article["title"])
 
-                except Exception as photo_error:
-                    print("Photo failed, trying text:", photo_error)
+                except Exception as telegram_error:
+                    print("Telegram publish error:", telegram_error)
+                    continue
 
-                    send_message(
-                        article["title"],
-                        summary,
-                        source,
-                        article["link"]
-                    )
+                # ارسال مستقل به بله
+                try:
+                    if BALE_BOT_TOKEN:
+                        if image_url:
+                            try:
+                                send_bale_photo(
+                                    article["title"],
+                                    summary,
+                                    source,
+                                    article["link"],
+                                    image_url
+                                )
+                                print("Bale photo published:", article["title"])
+
+                            except Exception as bale_photo_error:
+                                print("Bale photo failed:", bale_photo_error)
+                                send_bale_message(
+                                    article["title"],
+                                    summary,
+                                    source,
+                                    article["link"]
+                                )
+                                print("Bale text published:", article["title"])
+
+                        else:
+                            send_bale_message(
+                                article["title"],
+                                summary,
+                                source,
+                                article["link"]
+                            )
+                            print("Bale text published:", article["title"])
+
+                    else:
+                        print("Bale token not configured.")
+
+                except Exception as bale_error:
+                    print("Bale publish error:", bale_error)
 
                 new_seen.add(uid)
 
