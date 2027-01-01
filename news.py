@@ -631,16 +631,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main(    print("Testing Bale connection...")
-
-    if BALE_BOT_TOKEN:
-        send_bale_message(
-            "تست اتصال نبض روز",
-            "اگر این پیام را دریافت کردید، اتصال ربات بله برقرار است.",
-            "نبض روز",
-            "https://ble.ir/Nabzerooznews"
-        )
-        print("Bale test sent.")
-    else:
-        print("Bale token is empty."))
+    main()
         
