@@ -326,8 +326,6 @@ def editorial_review(title, description, source, article_text, history):
 
 # ---------------- TELEGRAM ----------------
 
-def send_message(title, summary, source, link):
-
 def send_telegram_message(title, summary, source, link):
     message = (
         f"🔴 <b>{html.escape(title)}</b>\n\n"
