@@ -327,13 +327,30 @@ def editorial_review(title, description, source, article_text, history):
 # ---------------- TELEGRAM ----------------
 
 def send_message(title, summary, source, link):
+
+def send_telegram_message(title, summary, source, link):
     message = (
         f"🔴 <b>{html.escape(title)}</b>\n\n"
         f"🟨 {html.escape(summary)}\n\n"
-        f"📌 منبع: {html.escape(source)}\n"
-        f"🔗 <a href=\"{html.escape(link, quote=True)}\">مشاهده خبر</a>\n\n"
-        f"<b><a href=\"https://t.me/Nabzerooznews\">نبض روز</a></b>"
+        f"📌 منبع: {html.escape(source)}"
     )
+
+    keyboard = {
+        "inline_keyboard": [
+            [
+                {
+                    "text": "🔗 مشاهده متن کامل خبر",
+                    "url": link
+                }
+            ],
+            [
+                {
+                    "text": "📢 عضویت در کانال نبض روز",
+                    "url": "https://t.me/Nabzerooznews"
+                }
+            ]
+        ]
+    }
 
     api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
@@ -341,7 +358,8 @@ def send_message(title, summary, source, link):
         "chat_id": CHANNEL,
         "text": message,
         "parse_mode": "HTML",
-        "disable_web_page_preview": True
+        "disable_web_page_preview": True,
+        "reply_markup": json.dumps(keyboard, ensure_ascii=False)
     }
 
     request = urllib.request.Request(
@@ -358,27 +376,6 @@ def send_message(title, summary, source, link):
 
     return True
 
-
-def send_photo(title, summary, source, link, image_url):
-    caption = (
-        f"🔴 <b>{html.escape(title)}</b>\n\n"
-        f"🟨 {html.escape(summary)}\n\n"
-        f"📌 منبع: {html.escape(source)}\n"
-        f"🔗 <a href=\"{html.escape(link, quote=True)}\">مشاهده خبر</a>\n\n"
-        f"<b><a href=\"https://t.me/Nabzerooznews\">نبض روز</a></b>"
-    )
-
-    if len(caption) > 1000:
-        caption = caption[:990] + "…"
-
-    api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
-
-    payload = {
-        "chat_id": CHANNEL,
-        "photo": image_url,
-        "caption": caption,
-        "parse_mode": "HTML"
-    }
 
     request = urllib.request.Request(
         api_url,
