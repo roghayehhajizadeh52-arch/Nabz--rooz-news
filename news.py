@@ -6,6 +6,7 @@ import time
 import html
 import urllib.request
 import urllib.parse
+import urllib.error
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from urllib.parse import urljoin
@@ -407,18 +408,33 @@ def bale_api(method, payload):
 
     request = urllib.request.Request(
         api_url,
-        data=json.dumps(payload).encode("utf-8"),
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=45) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            response_text = response.read().decode("utf-8", errors="replace")
 
-    if not result.get("ok"):
-        raise Exception(result)
+        print("Bale API raw response:", response_text)
 
-    return True
+        result = json.loads(response_text)
+
+        if not result.get("ok"):
+            raise Exception(result)
+
+        return True
+
+    except urllib.error.HTTPError as error:
+        response_text = error.read().decode("utf-8", errors="replace")
+        print("Bale HTTP status:", error.code)
+        print("Bale error details:", response_text)
+        raise
+
+    except Exception as error:
+        print("Bale API error:", str(error))
+        raise
 
 
 def send_bale_message(title, summary, source, link):
