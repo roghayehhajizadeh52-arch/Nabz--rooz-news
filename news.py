@@ -219,8 +219,8 @@ def editorial_review(title, description, source, article_text, history):
 
 قواعد تصمیم‌گیری:
 
-۱. اخبار مهم ملی، سیاسی، اقتصادی، اجتماعی،
-فناوری، سلامت و محیط زیست را حفظ کن.
+۱. اخبار مهم ملی، سیاسی، اقتصادی،
+اجتماعی، فناوری، سلامت و محیط زیست را حفظ کن.
 
 ۲. خبرهای شهرستانی فقط در صورت اهمیت واقعی
 و اثرگذاری عمومی منتشر شوند.
@@ -319,6 +319,7 @@ def editorial_review(title, description, source, article_text, history):
         print("Editorial review error:", error)
         return fallback
 
+
 def send_message(title, summary, source, link):
     message = (
         f"🔴 <b>{html.escape(title)}</b>\n\n"
@@ -354,8 +355,8 @@ def send_message(title, summary, source, link):
 
 def send_photo(title, summary, source, link, image_url):
     caption = (
-        f"📰 <b>{html.escape(title)}</b>\n\n"
-        f"{html.escape(summary)}\n\n"
+        f"🔴 <b>{html.escape(title)}</b>\n\n"
+        f"🟨 {html.escape(summary)}\n\n"
         f"📌 منبع: {html.escape(source)}\n"
         f"🔗 <a href=\"{html.escape(link, quote=True)}\">مشاهده خبر</a>\n\n"
         f"<b><a href=\"https://t.me/Nabzerooznews\">نبض روز</a></b>"
