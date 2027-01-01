@@ -249,7 +249,7 @@ def send_message(title, summary, source, link):
         f"{html.escape(summary)}\n\n"
         f"📌 منبع: {html.escape(source)}\n"
         f"🔗 <a href=\"{html.escape(link, quote=True)}\">مشاهده خبر</a>\n\n"
-        f"<b>نبض روز</b>"
+        f"<b><a href=\"https://t.me/Nabzerooznews\">نبض روز</a></b>"
     )
 
     api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
