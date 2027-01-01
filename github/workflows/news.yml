@@ -1,6 +1,8 @@
 
 name: Nabz Rooz News
-
+concurrency:
+  group: news-publisher
+  cancel-in-progress: false
 'on':
   workflow_dispatch:
   schedule:
