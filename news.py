@@ -319,11 +319,10 @@ def editorial_review(title, description, source, article_text, history):
         print("Editorial review error:", error)
         return fallback
 
-
 def send_message(title, summary, source, link):
     message = (
-        f"📰 <b>{html.escape(title)}</b>\n\n"
-        f"{html.escape(summary)}\n\n"
+        f"🔴 <b>{html.escape(title)}</b>\n\n"
+        f"🟨 {html.escape(summary)}\n\n"
         f"📌 منبع: {html.escape(source)}\n"
         f"🔗 <a href=\"{html.escape(link, quote=True)}\">مشاهده خبر</a>\n\n"
         f"<b><a href=\"https://t.me/Nabzerooznews\">نبض روز</a></b>"
