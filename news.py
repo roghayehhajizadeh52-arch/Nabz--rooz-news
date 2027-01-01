@@ -372,6 +372,7 @@ def bale_keyboard(link):
         ]
     }
 
+
 def send_bale_message(title, summary, source, link):
     if not BALE_BOT_TOKEN:
         print("Bale skipped: BALE_BOT_TOKEN is not configured.")
