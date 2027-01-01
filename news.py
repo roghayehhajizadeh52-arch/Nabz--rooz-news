@@ -437,35 +437,67 @@ def bale_api(method, payload):
         raise
 
 
+
 def send_bale_message(title, summary, source, link):
+    keyboard = {
+        "inline_keyboard": [
+            [
+                {
+                    "text": "🔗 مشاهده متن کامل خبر",
+                    "url": link
+                }
+            ],
+            [
+                {
+                    "text": "📢 عضویت در کانال نبض روز",
+                    "url": "https://ble.ir/Nabzerooznews"
+                }
+            ]
+        ]
+    }
+
     message = (
         f"🔴 {title}\n\n"
         f"🟨 {summary}\n\n"
-        f"📌 منبع: {source}\n"
-        f"[🔗 مشاهده متن کامل خبر]({link})\n\n"
-        f"[نبض روز](https://ble.ir/Nabzerooznews)"
+        f"📌 منبع: {source}"
     )
 
     return bale_api("sendMessage", {
         "chat_id": BALE_CHANNEL,
         "text": message,
-        "disable_web_page_preview": True
+        "reply_markup": json.dumps(keyboard, ensure_ascii=False)
     })
 
 
 def send_bale_photo(title, summary, source, link, image_url):
+    keyboard = {
+        "inline_keyboard": [
+            [
+                {
+                    "text": "🔗 مشاهده متن کامل خبر",
+                    "url": link
+                }
+            ],
+            [
+                {
+                    "text": "📢 عضویت در کانال نبض روز",
+                    "url": "https://ble.ir/Nabzerooznews"
+                }
+            ]
+        ]
+    }
+
     caption = (
         f"🔴 {title}\n\n"
         f"🟨 {summary}\n\n"
-        f"📌 منبع: {source}\n"
-        f"[🔗 مشاهده متن کامل خبر]({link})\n\n"
-        f"[نبض روز](https://ble.ir/Nabzerooznews)"
+        f"📌 منبع: {source}"
     )
 
     return bale_api("sendPhoto", {
         "chat_id": BALE_CHANNEL,
         "photo": image_url,
-        "caption": caption
+        "caption": caption,
+        "reply_markup": json.dumps(keyboard, ensure_ascii=False)
     })
 
 
