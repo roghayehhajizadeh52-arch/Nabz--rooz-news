@@ -631,8 +631,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
-        print("Testing Bale connection...")
+    main(    print("Testing Bale connection...")
 
     if BALE_BOT_TOKEN:
         send_bale_message(
@@ -643,4 +642,5 @@ if __name__ == "__main__":
         )
         print("Bale test sent.")
     else:
-        print("Bale token is empty.")
+        print("Bale token is empty."))
+        
